@@ -1,0 +1,143 @@
+name: RDP
+
+TALESCALE AUTH KEY
+
+workflow_dispatch
+
+jobs: secure-rdp:
+
+runs-on: windows-latest
+
+timeout-minutes: 3600
+
+steps: tep name: Configure Core RDP Settings
+
+run: #Enable Remote Desktop and disable Network Level Authentication (if needed) Set-ItemProperty Path "HKLM\System\CurrentControlSet\Control\Terminal Server
+
+-Name "DenyTSConnections Value 0 -Force
+
+Set-ItemProperty Path "HKLM\System\CurrentControlSet\Control\Terminal Server\WinStations\ROP-Tcp
+
+-Name "UserAuthentication" -Value 0-Force
+
+Set-ItemProperty Path "HKLM\System\CurrentControlSet\Control\Terminal Server\WinStations\HDP-Tep -Name "SecurityLayer" -Value 0-Force
+
+#Remove any existing rule with the same name to avoid duplication netsh advfirewall firewall delete rule nane-"RDP-Tailscale"
+
+#For testing, allow any incoming connection on port 3389 netsh advfirewall firewall add rule name "RDP-Taliscale"
+
+dir=in action=allow protocol=TCP localport=3389
+
+#(Optional) Restart the Remote Desktop service to ensure changes take effect.
+
+Restart-Service -Name TermService -Force
+
+name: Create RDP User with Secure Password
+
+run:
+
+Add-Type-AssemblyName System.Security Scharset
+
+Upper [char[]] (65.90) #A-Z Lower #a-z
+
+[char[1](97..122)
+
+Number #0-9
+
+[char[]] (48.57)
+
+Special ([char[]] (33..47) [char[]] (58.64) +
+
+[char[]] (91..96) [char[]] (123..126)) # Special characters
+
+$rawPassword = ()
+
+SrawPassword $charSet. Upper Get-Random Count 4
+
+SrawPassword $charSet. Lower Gec-Random Count 4
+
+SrawPassword $charSet. Number Get-Random Count 4
+
+SrawPassword $charSet. Special | Get-Random Count 4
+
+$passwordjoin ($ramPassword Sort Object (Get-Random) -Force $securePass ss Convert To-SecureString Spassword -AsPlaintext
+
+New-LocalUser Name "RDP" -Password ssecurePass -AccountNeverExpires
+
+Add-LocalGroupMenber -Group "Administrators" -Menher "RDP" Add-LocalGroupMember Group "Remote Desktop Users Menber "RDP"
+
+echo "ROP CREDS-User: RDP Password $password" >> $env: GITHUB_ENV
+
+if (not (Get-LocalUser Name "RDP")) (
+
+Write-Error "User creation failed"
+
+exit 1
+
+name: Install Tailscale run:
+
+Stsür "https://pkgs.tailscale.com/stable/tailscale-setup-1.82.0-amd64.msi" $installerPath Senv: TEMP\taliscale.msi"
+
+Invoke-WebRequest -Uri StsUrl -OutFile $installerPath
+
+Start-Process nsiexec.exe -ArgumentList "/i", "Sinstaller Path""", "/quiet", "/norestart -Wail
+
+Remove-Iten $installerPath Force
+
+name: Establish Tailscale Connection run:
+
+Bring up Taliscale with the provided auth key and set a I set a unique hostname
+
+runner-Senv: GITHUB_RUN_ID
+
+"Senv: ProgramFiles\Tailscale\tailscale.exe" up authkey=${{ secrets.TAILSCALE AUTH KEY ) --hostnameegh-
+
+#Wait for Taliscale to assign an IP
+
+StsIP Snull
+
+$ retries 0
+
+while (-not $tsIP-and Sretries -1t 10) { StsIP & "Senv: ProgramFiles\Tailscale\taliscale.exe" 1p -4 Start-Sleep -Seconds 5
+
+$retries++
+
+if (not StsIP) {
+
+Write-Error "Taliscale IP not assigned. Exiting." exit 1
+
+echo "TAILSCALE IP-StsIP" >> $eny:GITHUR ENV
+
+name: Verify RDP Accessibility
+
+run:
+
+write Host "Tailscale IP: Senv: TAILSCALE IP"
+
+Test connectivity using Test-NetConnection against the Tailscale IP on port 3389 StestResult = Test-NetCo NetConnection -Computer Name Senv: TAILSCALE IP-Port 3389
+
+if (not stestResult. TcpTestSucceeded) ( Write-Error "TCP connection to RDP port 3389 failed"
+
+exit 1
+
+write-Host "TCP connectivity successful!"
+
+name: Maintain Connection
+
+run:
+
+write-Host "n RDP ACCESS
+
+write-Host "Address: Senv: TAILSCALE IP"
+
+write Host "Username: RDP"
+
+write-Host "Password: $(echo $env: RDP CREDS)"
+
+write-Host
+
+#Keep runner active indefinitely (or until manually cancelled)
+
+write-Host "[$(Get-Date)] Start-Sleep -Seconds 300
+
+shile ($true) ost "[$(Get-Date)] RDP Active Use Ctrl+C in workflow to terminate"
